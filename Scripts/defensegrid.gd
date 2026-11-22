@@ -3,6 +3,8 @@ class_name DefenseGrid
 
 const CELL_ORIGIN: Vector2 = Vector2(200, 160)
 const CELL_STEP: float = 40.0
+const MUSIC_BEAT_PERIOD: float = 60.0 / 126.76
+const MUSIC_BEAT_OFFSET: float = 0.2368
 
 const FX_GEYSER: Texture2D = preload("res://Sprites/VFX/VFX_Geyser.png")
 const FX_BOLT: Texture2D = preload("res://Sprites/VFX/VFX_Bolt.png")
@@ -30,6 +32,7 @@ var intro_time: float = 1.7
 var beat_timer: float = 0.0
 var beat_step: int = 0
 var beat_counter: int = 0
+var last_music_beat_idx: int = -1
 var base_guardian_scale: Vector2 = Vector2.ONE
 var arena_atmosphere: ArenaAtmosphere
 var pause_menu: PauseMenu
@@ -91,6 +94,7 @@ var hearts: Array[Sprite2D] = []
 
 func _ready() -> void:
 	GameState.fade_out()
+	GameState.play_battle_music()
 
 	arena_atmosphere = ArenaAtmosphere.new()
 	$ArenaDecor.add_child(arena_atmosphere)
@@ -226,18 +230,20 @@ func _process(delta: float) -> void:
 	_atualizar_status_symphony()
 
 func _processar_batida_arena(delta: float) -> void:
+	if GameState.is_battle_music_playing():
+		var pos := maxf(0.0, GameState.get_battle_music_pos() - MUSIC_BEAT_OFFSET)
+		var step_period := MUSIC_BEAT_PERIOD * (0.5 if fase2 else 1.0)
+		var beat_idx := int(floor(pos / step_period))
+		if beat_idx != last_music_beat_idx:
+			last_music_beat_idx = beat_idx
+			_pulsar_arena_visual()
+		return
+
 	beat_timer += delta
 	var intervalo_batida := 0.38 if fase2 else 0.50
 	if beat_timer >= intervalo_batida:
 		beat_timer = 0.0
-		beat_step = (beat_step + 1) % 2
-		beat_counter += 1
-		coral_left.frame = beat_step
-		coral_right.frame = 1 - beat_step
-		pillar_left.frame = 2 + beat_step
-		pillar_right.frame = 2 + (1 - beat_step)
-		if arena_atmosphere:
-			arena_atmosphere.pulse_beat(1.2 if fase2 else 0.95)
+		_pulsar_arena_visual()
 		if not combate_encerrado:
 			var notas_batida: Array = enemy.get("beat_notes", [65.41, 49.0])
 			var freq_base: float = float(notas_batida[beat_step % notas_batida.size()])
@@ -250,9 +256,20 @@ func _processar_batida_arena(delta: float) -> void:
 				if fase2:
 					harm *= 1.1892
 				GameState.play_tone(harm, 0.055, "bell" if wave_tipo == "bell" else "synth")
-			guardian_sprite.scale = base_guardian_scale * 1.06
-			var tw := create_tween()
-			tw.tween_property(guardian_sprite, "scale", base_guardian_scale, 0.14)
+
+func _pulsar_arena_visual() -> void:
+	beat_step = (beat_step + 1) % 2
+	beat_counter += 1
+	coral_left.frame = beat_step
+	coral_right.frame = 1 - beat_step
+	pillar_left.frame = 2 + beat_step
+	pillar_right.frame = 2 + (1 - beat_step)
+	if arena_atmosphere:
+		arena_atmosphere.pulse_beat(1.2 if fase2 else 0.95)
+	if not combate_encerrado:
+		guardian_sprite.scale = base_guardian_scale * 1.06
+		var tw := create_tween()
+		tw.tween_property(guardian_sprite, "scale", base_guardian_scale, 0.14)
 
 func _animar_guardiao(delta: float) -> void:
 	if guardian_state_ttl > 0.0:
@@ -807,6 +824,7 @@ func _limpar_alertas() -> void:
 
 func _vencer_combate() -> void:
 	combate_encerrado = true
+	GameState.stop_battle_music(1.6)
 	GameState.battle_result = "win"
 	GameState.ml_brain.save_model()
 	symphony_ativa = false
@@ -842,6 +860,7 @@ func _derrota_combate() -> void:
 	if combate_encerrado:
 		return
 	combate_encerrado = true
+	GameState.stop_battle_music(1.1)
 	GameState.battle_result = "lose"
 	GameState.ml_brain.save_model()
 	_limpar_alertas()
@@ -855,6 +874,7 @@ func _encerrar_e_sair(cena_destino: String) -> void:
 	if combate_encerrado:
 		return
 	combate_encerrado = true
+	GameState.stop_battle_music(0.55)
 	GameState.battle_result = "lose"
 	GameState.ml_brain.save_model()
 	_limpar_alertas()

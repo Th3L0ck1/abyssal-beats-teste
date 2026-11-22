@@ -45,6 +45,7 @@ var pause_menu: PauseMenu
 
 func _ready() -> void:
 	GameState.fade_out()
+	GameState.stop_battle_music(0.4)
 
 	_processar_resultado_batalha()
 	_construir_mundo()

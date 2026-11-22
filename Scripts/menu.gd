@@ -13,6 +13,7 @@ var frame_preview: int = 0
 
 func _ready() -> void:
 	GameState.fade_out()
+	GameState.stop_battle_music(0.4)
 	GameState.spawn_ambient_bubbles($Decor, Vector2(480, 270), Vector2(240, 275), 14)
 	play_btn.grab_focus()
 	for btn: Button in [play_btn, settings_btn, quit_btn]:

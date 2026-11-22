@@ -43,11 +43,16 @@ var grid_hits_taken: Dictionary = {}  # Vector2i(x, y) -> int (hits sofridos em 
 
 const SETTINGS_PATH: String = "user://settings.cfg"
 const BUBBLE_TEX: Texture2D = preload("res://Sprites/VFX/Bubble.png")
+const BATTLE_BGM_STREAM: AudioStream = preload("res://Audio/SiliconReef.mp3")
+const BATTLE_BGM_VOLUME_DB: float = -13.0
+const BATTLE_BGM_START_OFFSET: float = 0.2368
 const SYNTH_CHANNELS: int = 4
 const MIX_RATE: float = 22050.0
 
 var _players: Array[AudioStreamPlayer] = []
 var _next_channel: int = 0
+var _bgm_player: AudioStreamPlayer
+var _bgm_tween: Tween
 var _fade_layer: CanvasLayer
 var _fade_rect: ColorRect
 var _fade_tween: Tween
@@ -56,6 +61,7 @@ var is_transitioning: bool = false
 func _ready() -> void:
 	_setup_fade_layer()
 	_setup_synth()
+	_setup_bgm()
 	load_settings()
 	_garantir_botoes_de_confirmacao()
 	_setup_controllers()
@@ -65,6 +71,7 @@ func _ready() -> void:
 			current_enemy_id = arg.trim_prefix("--enemy=")
 
 func _exit_tree() -> void:
+	stop_battle_music(0.0)
 	for p in _players:
 		if is_instance_valid(p):
 			p.stop()
@@ -138,6 +145,62 @@ func _setup_synth() -> void:
 		player.stream = gen
 		add_child(player)
 		_players.append(player)
+
+func _setup_bgm() -> void:
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.name = "BattleBGMPlayer"
+	_bgm_player.stream = BATTLE_BGM_STREAM
+	_bgm_player.volume_db = BATTLE_BGM_VOLUME_DB
+	add_child(_bgm_player)
+
+func play_battle_music(start_pos: float = BATTLE_BGM_START_OFFSET, fade_in: float = 0.25) -> void:
+	if not is_instance_valid(_bgm_player) or DisplayServer.get_name() == "headless":
+		return
+	if _bgm_tween:
+		_bgm_tween.kill()
+		_bgm_tween = null
+	if _bgm_player.stream is AudioStreamMP3:
+		var mp3 := _bgm_player.stream as AudioStreamMP3
+		mp3.loop = true
+		mp3.loop_offset = 6.391
+	_bgm_player.stop()
+	if fade_in > 0.01:
+		_bgm_player.volume_db = -32.0
+		_bgm_player.play(start_pos)
+		_bgm_tween = create_tween()
+		_bgm_tween.tween_property(_bgm_player, "volume_db", BATTLE_BGM_VOLUME_DB, fade_in).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		_bgm_player.volume_db = BATTLE_BGM_VOLUME_DB
+		_bgm_player.play(start_pos)
+
+func stop_battle_music(fade_out: float = 0.65) -> void:
+	if not is_instance_valid(_bgm_player):
+		return
+	if _bgm_tween:
+		_bgm_tween.kill()
+		_bgm_tween = null
+	if not _bgm_player.playing:
+		_bgm_player.volume_db = BATTLE_BGM_VOLUME_DB
+		return
+	if fade_out <= 0.01 or DisplayServer.get_name() == "headless":
+		_bgm_player.stop()
+		_bgm_player.volume_db = BATTLE_BGM_VOLUME_DB
+		return
+	_bgm_tween = create_tween()
+	_bgm_tween.tween_property(_bgm_player, "volume_db", -42.0, fade_out).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_bgm_tween.tween_callback(func():
+		if is_instance_valid(_bgm_player):
+			_bgm_player.stop()
+			_bgm_player.volume_db = BATTLE_BGM_VOLUME_DB
+	)
+
+func is_battle_music_playing() -> bool:
+	return is_instance_valid(_bgm_player) and _bgm_player.playing
+
+func get_battle_music_pos() -> float:
+	if not is_battle_music_playing():
+		return -1.0
+	return _bgm_player.get_playback_position() + AudioServer.get_time_since_last_mix()
 
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
